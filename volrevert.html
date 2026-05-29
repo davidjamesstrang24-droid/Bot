@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>VOLREVERT — IV Mean Reversion Trader</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Bebas+Neue&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:#0a0a0f}::-webkit-scrollbar-thumb{background:#2a2a3f;border-radius:2px}
+  body{background:#0a0a0f;color:#e8e6e0;font-family:'IBM Plex Mono',monospace;min-height:100vh}
+  button{font-family:'IBM Plex Mono',monospace;cursor:pointer}
+  input[type=range]{-webkit-appearance:none;width:100%;height:3px;border-radius:2px;background:#222233;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#ff6b35;cursor:pointer}
+  input[type=text],input[type=password]{font-family:'IBM Plex Mono',monospace}
+  select{font-family:'IBM Plex Mono',monospace;outline:none}
+  .fade-in{animation:fadeIn .4s ease}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .pulse{animation:pulse 1.5s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+  /* Layout */
+  #app{display:flex;flex-direction:column;min-height:100vh}
+  #header{border-bottom:1px solid #1e1e2e;padding:18px 32px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+  #logo{font-family:'Bebas Neue';font-size:28px;letter-spacing:4px;color:#ff6b35}
+  #subtitle{font-size:10px;color:#444;letter-spacing:2px;margin-top:2px}
+  #nav{display:flex;gap:0}
+  .nav-btn{background:none;border:none;color:#555;padding:10px 20px;font-size:11px;letter-spacing:2px;text-transform:uppercase;transition:all .15s;border-bottom:2px solid transparent}
+  .nav-btn:hover{color:#e8e6e0}
+  .nav-btn.active{color:#ff6b35;border-bottom-color:#ff6b35}
+  #body{display:flex;flex:1;overflow:hidden}
+  #sidebar{width:280px;border-right:1px solid #1e1e2e;padding:24px 20px;display:flex;flex-direction:column;gap:20px;overflow-y:auto;flex-shrink:0}
+  #main{flex:1;padding:24px 28px;overflow-y:auto}
+
+  /* Components */
+  .section-label{font-size:10px;color:#555;letter-spacing:2px;margin-bottom:10px}
+  .ticker-grid{display:flex;flex-wrap:wrap;gap:6px}
+  .ticker-btn{background:#111118;border:1px solid #222233;color:#888;padding:6px 12px;font-size:11px;border-radius:3px;transition:all .15s}
+  .ticker-btn:hover{border-color:#ff6b35;color:#ff6b35}
+  .ticker-btn.active{background:#ff6b35;border-color:#ff6b35;color:#0a0a0f;font-weight:600}
+  .strat-btn{background:#111118;border:1px solid #222233;color:#888;padding:7px 12px;font-size:11px;border-radius:3px;transition:all .15s;text-align:left;width:100%}
+  .strat-btn:hover{border-color:#ff6b35;color:#ff6b35}
+  .strat-btn.active{background:#ff6b35;border-color:#ff6b35;color:#0a0a0f;font-weight:600}
+  .param-row{margin-bottom:14px}
+  .param-header{display:flex;justify-content:space-between;margin-bottom:5px}
+  .param-label{font-size:10px;color:#666;letter-spacing:1px}
+  .param-val{font-size:11px;color:#ff6b35;font-weight:600}
+  .run-btn{background:#ff6b35;border:none;color:#0a0a0f;padding:12px;font-size:13px;font-weight:600;letter-spacing:2px;text-transform:uppercase;border-radius:3px;width:100%;margin-top:auto;transition:all .2s}
+  .run-btn:hover{background:#ff8c5a}
+  .run-btn:disabled{background:#333;color:#666;cursor:not-allowed}
+  .opt-btn{background:transparent;border:1px solid #ff6b35;color:#ff6b35;padding:12px;font-size:13px;font-weight:600;letter-spacing:2px;text-transform:uppercase;border-radius:3px;width:100%;margin-top:auto;transition:all .2s}
+  .opt-btn:hover{background:#ff6b3520}
+  .opt-btn:disabled{border-color:#333;color:#444;cursor:not-allowed}
+
+  /* Stats grid */
+  .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .stat-card{background:#111118;border:1px solid #1e1e2e;border-radius:4px;padding:14px 16px}
+  .stat-label{font-size:9px;color:#444;letter-spacing:2px;margin-bottom:5px}
+  .stat-val{font-size:20px;font-family:'Bebas Neue';letter-spacing:2px}
+
+  /* Tabs */
+  .tab-bar{border-bottom:1px solid #1e1e2e;margin-bottom:18px;display:flex}
+  .tab-btn{background:none;border:none;border-bottom:2px solid transparent;color:#555;padding:8px 16px;font-size:11px;letter-spacing:1px;text-transform:uppercase;transition:all .15s}
+  .tab-btn:hover{color:#e8e6e0}
+  .tab-btn.active{color:#ff6b35;border-bottom-color:#ff6b35}
+
+  /* Chart container */
+  .chart-wrap{position:relative;height:280px;margin-bottom:8px}
+
+  /* Trade table */
+  .trade-table{width:100%;border-collapse:collapse;font-size:11px}
+  .trade-table th{font-size:9px;color:#444;letter-spacing:1px;text-align:left;padding:5px 8px;border-bottom:1px solid #2a2a3f;font-weight:500}
+  .trade-table td{padding:7px 8px;border-bottom:1px solid #1a1a2a;color:#888}
+  .trade-table tr:hover td{background:#111118}
+  .win{color:#4ade80}.loss{color:#f87171}
+
+  /* Rank table */
+  .rank-table{width:100%;border-collapse:collapse;font-size:11px}
+  .rank-table th{font-size:9px;color:#444;letter-spacing:1px;text-align:left;padding:5px 8px;border-bottom:1px solid #2a2a3f;font-weight:500}
+  .rank-table td{padding:8px 8px;border-bottom:1px solid #1a1a2a;color:#888}
+  .rank-table tr:hover td{background:#111118}
+  .rank-table tr.top-row td{background:#111118;border-left:2px solid #ff6b35}
+  .apply-btn{background:#ff6b3520;border:1px solid #ff6b3560;color:#ff6b35;padding:3px 8px;font-size:10px;border-radius:2px;letter-spacing:1px;transition:all .15s;white-space:nowrap}
+  .apply-btn:hover{background:#ff6b35;color:#0a0a0f}
+  .sim-btn{background:#7c6fff20;border:1px solid #7c6fff60;color:#7c6fff;padding:3px 8px;font-size:10px;border-radius:2px;letter-spacing:1px;transition:all .15s;white-space:nowrap}
+  .sim-btn:hover{background:#7c6fff;color:#0a0a0f}
+
+  /* Ticker cards */
+  .ticker-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .ticker-card{background:#111118;border:1px solid #1e1e2e;border-radius:4px;padding:14px 16px;cursor:pointer;transition:all .15s}
+  .ticker-card:hover{border-color:#ff6b35}
+  .ticker-card.best{border-color:#ff6b3580}
+  .score-bar{height:3px;background:#1e1e2e;border-radius:2px;margin-top:8px;overflow:hidden}
+  .score-fill{height:100%;background:linear-gradient(90deg,#ff6b35,#ffb347);border-radius:2px}
+
+  /* Live sim */
+  .sim-wrap{display:grid;grid-template-columns:1fr 300px;gap:16px}
+  .quotes-strip{background:#0d0d14;border:1px solid #1a1a2a;border-radius:4px;padding:12px 14px;margin-bottom:14px}
+  .quote-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+  .quote-card{background:#111118;border:1px solid #1e1e2e;border-radius:3px;padding:8px;cursor:pointer;transition:all .15s}
+  .quote-card:hover{border-color:#ff6b3560}
+  .quote-card.selected{background:#1a1a2e;border-color:#ff6b35}
+  .quote-card.has-pos{border-color:#7c6fff50}
+  .quote-ticker{font-size:11px;color:#e8e6e0;font-weight:600;margin-bottom:3px}
+  .quote-price{font-size:12px;color:#e8e6e0}
+  .quote-change{font-size:10px}
+  .quote-iv{font-size:10px;color:#555;margin-top:2px}
+  .quote-ivr{font-size:10px}
+  .signal-badge{font-size:9px;color:#ff6b35;letter-spacing:1px;margin-top:2px}
+  .sim-panel{background:#0d0d14;border:1px solid #1a1a2a;border-radius:4px;padding:12px 14px}
+  .alerts-panel{background:#0d0d14;border:1px solid #1a1a2a;border-radius:4px;padding:12px 14px;display:flex;flex-direction:column;gap:0}
+  .alert-item{background:#111118;border-left:2px solid #555;padding:6px 8px;border-radius:2px;margin-bottom:4px}
+  .alert-ticker{font-size:9px;letter-spacing:1px}
+  .alert-msg{font-size:10px;color:#888;line-height:1.4;margin-top:2px}
+  .alert-time{font-size:9px;color:#333}
+  .thresholds-panel{background:#0d0d14;border:1px solid #1a1a2a;border-radius:4px;padding:12px 14px;margin-bottom:12px}
+  .toggle{width:32px;height:16px;border-radius:8px;cursor:pointer;position:relative;transition:background .2s;flex-shrink:0}
+  .toggle-knob{width:12px;height:12px;border-radius:50%;background:#fff;position:absolute;top:2px;transition:left .2s}
+
+  /* Connect screen */
+  .connect-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:24px}
+  .connect-box{background:#111118;border:1px solid #1e1e2e;border-radius:6px;padding:28px 32px;width:400px}
+  .connect-input{width:100%;background:#0a0a0f;border:1px solid #2a2a3f;color:#e8e6e0;padding:10px 14px;font-size:12px;border-radius:3px;outline:none;margin-bottom:12px}
+  .connect-input:focus{border-color:#ff6b35}
+  .connect-btn{width:100%;background:#ff6b35;border:none;color:#0a0a0f;padding:12px;font-size:12px;font-weight:600;letter-spacing:2px;border-radius:3px;transition:all .2s}
+  .connect-btn:hover{background:#ff8c5a}
+  .connect-btn:disabled{background:#333;color:#666;cursor:not-allowed}
+  .info-box{margin-top:16px;padding:14px;background:#0d0d14;border-radius:4px;border:1px solid #1a1a2a}
+
+  /* Top equity bar */
+  .equity-bar{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
+
+  /* Centered states */
+  .centered{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px}
+  .big-label{font-family:'Bebas Neue';letter-spacing:6px;color:#1e1e2e}
+  .small-hint{font-size:11px;color:#333;letter-spacing:2px;text-align:center}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div>
+      <div id="logo">VOLREVERT</div>
+      <div id="subtitle">IV MEAN REVERSION · BACKTEST · OPTIMIZE · LIVE SIMULATE</div>
+    </div>
+    <div id="nav">
+      <button class="nav-btn active" onclick="switchTab('backtest')">BACKTEST</button>
+      <button class="nav-btn" onclick="switchTab('optimizer')">⚡ OPTIMIZER</button>
+      <button class="nav-btn" onclick="switchTab('simulator')">● LIVE SIM</button>
+    </div>
+    <div style="font-size:11px;color:#444;text-align:right"><div>ENGINE v4.0</div><div style="margin-top:2px">POLYGON.IO</div></div>
+  </div>
+  <div id="body">
+    <div id="sidebar"></div>
+    <div id="main"></div>
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+const TICKERS = ["SPY","QQQ","AAPL","TSLA","AMZN","NVDA","META","MSFT"];
+const STRATEGIES = { short_straddle:"Short Straddle", short_strangle:"Short Strangle", iron_condor:"Iron Condor" };
+const MEDAL = ["🥇","🥈","🥉"];
+const CHART_INSTANCES = {};
+
+let state = {
+  tab: "backtest",
+  ticker: "SPY",
+  params: { ivRankEntry:70, ivRankExit:30, daysToExpiry:30, strategy:"short_strangle", stopLossPct:200, profitTargetPct:50 },
+  btResults: null, btRunning: false,
+  optResults: null, optRunning: false, optTab: "top",
+  btTab: "equity",
+  // sim
+  apiKey: "", connected: false,
+  simTicker: "SPY", simStrategy: "short_strangle",
+  simParams: { ivRankEntry:70, ivRankExit:30, daysToExpiry:30, profitTarget:50, stopLoss:200 },
+  autoTrade: false,
+  positions: [], closedTrades: [], alerts: [],
+  liveQuotes: {}, lastRefresh: null,
+  paperEquity: 25000, pnlHistory: [],
+  simTab: "positions", refreshTimer: null,
+};
+
+// ─── Market simulation ────────────────────────────────────────────────────────
+function generateMarketData(ticker, days=365) {
+  const seed = ticker.split("").reduce((a,c)=>a+c.charCodeAt(0),0);
+  const rng = s => { let x=Math.sin(s+seed)*10000; return x-Math.floor(x); };
+  const baseIV={SPY:.18,QQQ:.22,AAPL:.28,TSLA:.55,AMZN:.32,NVDA:.50,META:.38,MSFT:.24}[ticker]||.3;
+  const basePrice={SPY:480,QQQ:420,AAPL:185,TSLA:220,AMZN:190,NVDA:850,META:480,MSFT:410}[ticker]||200;
+  let iv=baseIV, price=basePrice, ivHistory=[], data=[];
+  for(let i=0;i<days;i++){
+    const r=rng(i*7.3),r2=rng(i*3.7),r3=rng(i*11.1);
+    const shock=r>.94?(r2*.25+.1):0;
+    iv=Math.max(.05,Math.min(1.5,iv+(baseIV-iv)*.08+(r3-.5)*.012+shock));
+    price*=(1+(r2-.5)*.025-shock*.3+.0003);
+    ivHistory.push(iv);
+    const ivRank=ivHistory.length>=52?(()=>{
+      const w=ivHistory.slice(-252),mn=Math.min(...w),mx=Math.max(...w);
+      return mx===mn?50:((iv-mn)/(mx-mn))*100;
+    })():50;
+    const d=new Date(2024,0,1); d.setDate(d.getDate()+i);
+    data.push({date:d.toISOString().slice(0,10),iv:+(iv*100).toFixed(2),ivRank:+ivRank.toFixed(1),price:+price.toFixed(2),day:i});
+  }
+  return data;
+}
+
+function runBacktest(mdata, params) {
+  const {ivRankEntry,ivRankExit,daysToExpiry,strategy,stopLossPct,profitTargetPct}=params;
+  const mult={short_straddle:.6,iron_condor:.4,short_strangle:.5}[strategy]||.5;
+  let equity=10000, active=null;
+  const trades=[], curve=[{date:mdata[0].date,equity:10000}];
+  for(let i=30;i<mdata.length;i++){
+    const d=mdata[i];
+    if(active){
+      const dh=i-active.entryDay, ivChg=(active.entryIV-d.iv)/active.entryIV;
+      const pp=ivChg*mult;
+      if(d.ivRank<ivRankExit||dh>=daysToExpiry||pp<=-stopLossPct/100||pp>=profitTargetPct/100){
+        const realized=equity*(pp*.1); equity+=realized;
+        trades.push({...active,exitDate:d.date,exitIV:d.iv,exitIVR:d.ivRank,pnl:+realized.toFixed(2),pnlPct:+(pp*100).toFixed(2),daysHeld:dh,result:realized>0?"win":"loss"});
+        active=null;
+      }
+    }
+    if(!active&&d.ivRank>=ivRankEntry){
+      active={entryDate:d.date,entryDay:i,entryIV:d.iv,entryIVR:d.ivRank,entryPrice:d.price,premium:d.price*d.iv*.03*Math.sqrt(daysToExpiry/365),strategy};
+    }
+    curve.push({date:d.date,equity:+equity.toFixed(2)});
+  }
+  const wins=trades.filter(t=>t.result==="win"),losses=trades.filter(t=>t.result==="loss");
+  const tr=(equity-10000)/10000;
+  let peak=0,maxDD=0;
+  curve.forEach(({equity:eq})=>{if(eq>peak)peak=eq;const dd=(peak-eq)/peak;if(dd>maxDD)maxDD=dd;});
+  return {trades,curve,finalEquity:equity,totalReturn:tr,totalPnl:equity-10000,
+    winRate:trades.length?(wins.length/trades.length)*100:0,maxDD,
+    avgWin:wins.length?wins.reduce((s,t)=>s+t.pnlPct,0)/wins.length:0,
+    avgLoss:losses.length?losses.reduce((s,t)=>s+t.pnlPct,0)/losses.length:0,
+    sharpe:tr>0?(tr/.12)*Math.sqrt(252):0,tradeCount:trades.length};
+}
+
+function runOptimizer(tickers) {
+  const grid=[
+    {ivRankEntry:60,ivRankExit:30,daysToExpiry:21,stopLossPct:200,profitTargetPct:50},
+    {ivRankEntry:70,ivRankExit:30,daysToExpiry:30,stopLossPct:200,profitTargetPct:50},
+    {ivRankEntry:75,ivRankExit:25,daysToExpiry:30,stopLossPct:150,profitTargetPct:50},
+    {ivRankEntry:80,ivRankExit:20,daysToExpiry:45,stopLossPct:200,profitTargetPct:75},
+    {ivRankEntry:65,ivRankExit:35,daysToExpiry:14,stopLossPct:100,profitTargetPct:50},
+    {ivRankEntry:70,ivRankExit:30,daysToExpiry:45,stopLossPct:300,profitTargetPct:50},
+    {ivRankEntry:80,ivRankExit:30,daysToExpiry:30,stopLossPct:200,profitTargetPct:100},
+    {ivRankEntry:75,ivRankExit:25,daysToExpiry:21,stopLossPct:200,profitTargetPct:50},
+  ];
+  const results=[];
+  tickers.forEach(ticker=>{
+    const mdata=generateMarketData(ticker,365);
+    Object.keys(STRATEGIES).forEach(strategy=>{
+      grid.forEach(pg=>{
+        const r=runBacktest(mdata,{...pg,strategy});
+        if(r.tradeCount>=2) results.push({ticker,strategy,strategyLabel:STRATEGIES[strategy],...pg,...r,
+          score:r.totalReturn*.4+(r.winRate/100)*.3+Math.min(r.sharpe,3)/3*.3-r.maxDD*.2});
+      });
+    });
+  });
+  return results.sort((a,b)=>b.score-a.score);
+}
+
+// ─── Polygon API (direct — no CORS when running locally) ─────────────────────
+async function polyFetch(path) {
+  const url=`https://api.polygon.io${path}${path.includes("?")?"&":"?"}apiKey=${state.apiKey}`;
+  const res=await fetch(url);
+  if(!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data=await res.json();
+  if(data.status==="NOT_AUTHORIZED"||data.status==="ERROR") throw new Error(data.message||data.status||"Unauthorized");
+  return data;
+}
+
+async function fetchPrevClose(ticker){ return polyFetch(`/v2/aggs/ticker/${ticker}/prev?adjusted=true`); }
+async function fetchAggs(ticker,days=252){
+  const to=new Date().toISOString().slice(0,10);
+  const from=new Date(Date.now()-days*86400000).toISOString().slice(0,10);
+  return polyFetch(`/v2/aggs/ticker/${ticker}/range/1/day/${from}/${to}?adjusted=true&sort=asc&limit=300`);
+}
+
+function calcIVRank(aggsArr, currentIV) {
+  if(!aggsArr||aggsArr.length<30) return 50;
+  const closes=aggsArr.map(a=>a.c);
+  const returns=closes.slice(1).map((c,i)=>Math.log(c/closes[i]));
+  const wsize=20; const realized=[];
+  for(let i=wsize;i<=returns.length;i++){
+    const sl=returns.slice(i-wsize,i),m=sl.reduce((a,b)=>a+b,0)/wsize;
+    realized.push(Math.sqrt(sl.reduce((a,b)=>a+(b-m)**2,0)/wsize*252)*100);
+  }
+  if(!realized.length) return 50;
+  const mn=Math.min(...realized),mx=Math.max(...realized);
+  return mx===mn?50:+((currentIV-mn)/(mx-mn)*100).toFixed(1);
+}
+
+// ─── Chart helpers ────────────────────────────────────────────────────────────
+function destroyChart(id){ if(CHART_INSTANCES[id]){CHART_INSTANCES[id].destroy();delete CHART_INSTANCES[id];} }
+
+function drawLineChart(canvasId, labels, datasets, refY=null){
+  destroyChart(canvasId);
+  const ctx=document.getElementById(canvasId);
+  if(!ctx) return;
+  const ds=datasets.map(d=>({label:d.label,data:d.data,borderColor:d.color,backgroundColor:d.fill?`${d.color}22`:'transparent',fill:!!d.fill,borderWidth:2,pointRadius:0,tension:.3}));
+  CHART_INSTANCES[canvasId]=new Chart(ctx,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:datasets.length>1,labels:{color:'#555',font:{family:'IBM Plex Mono',size:10}}},tooltip:{backgroundColor:'#111118',titleColor:'#888',bodyColor:'#e8e6e0',borderColor:'#2a2a3f',borderWidth:1,titleFont:{family:'IBM Plex Mono'},bodyFont:{family:'IBM Plex Mono',size:11}}},scales:{x:{ticks:{color:'#444',font:{family:'IBM Plex Mono',size:9},maxTicksLimit:8},grid:{color:'#1e1e2e'}},y:{ticks:{color:'#444',font:{family:'IBM Plex Mono',size:9}},grid:{color:'#1e1e2e'}}}}});
+  if(refY!==null){CHART_INSTANCES[canvasId].options.plugins.annotation={annotations:{line1:{type:'line',yMin:refY,yMax:refY,borderColor:'#333',borderDash:[4,4],borderWidth:1}}}}
+}
+
+function drawBarChart(canvasId, labels, datasets){
+  destroyChart(canvasId);
+  const ctx=document.getElementById(canvasId);
+  if(!ctx) return;
+  CHART_INSTANCES[canvasId]=new Chart(ctx,{type:'bar',data:{labels,datasets:datasets.map(d=>({label:d.label,data:d.data,backgroundColor:d.color,stack:'a'}))},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#555',font:{family:'IBM Plex Mono',size:10}}},tooltip:{backgroundColor:'#111118',titleColor:'#888',bodyColor:'#e8e6e0',borderColor:'#2a2a3f',borderWidth:1,titleFont:{family:'IBM Plex Mono'},bodyFont:{family:'IBM Plex Mono',size:11}}},scales:{x:{stacked:true,ticks:{color:'#444',font:{family:'IBM Plex Mono',size:9},maxRotation:45,minRotation:45},grid:{color:'#1e1e2e'}},y:{stacked:true,ticks:{color:'#444',font:{family:'IBM Plex Mono',size:9}},grid:{color:'#1e1e2e'}}}}});
+}
+
+// ─── Render helpers ───────────────────────────────────────────────────────────
+function el(tag,attrs={},children=[]){
+  const e=document.createElement(tag);
+  Object.entries(attrs).forEach(([k,v])=>{
+    if(k==='style'&&typeof v==='object') Object.assign(e.style,v);
+    else if(k.startsWith('on')) e.addEventListener(k.slice(2).toLowerCase(),v);
+    else e[k]=v;
+  });
+  children.forEach(c=>{ if(c==null) return; e.appendChild(typeof c==='string'?document.createTextNode(c):c); });
+  return e;
+}
+function div(attrs,children){ return el('div',attrs,children); }
+function btn(text,attrs){ return el('button',{...attrs},typeof text==='string'?[text]:[text]); }
+function pct(v,digits=1){ return `${v>=0?'+':''}${(+v).toFixed(digits)}%`; }
+function money(v){ return `${v>=0?'+':''}$${(+v).toFixed(2)}`; }
+function col(v,pos='#4ade80',neg='#f87171'){ return v>=0?pos:neg; }
+
+function colorStat(v){ return col(v); }
+
+// ─── Tab switching ────────────────────────────────────────────────────────────
+function switchTab(tab){
+  state.tab=tab;
+  document.querySelectorAll('.nav-btn').forEach((b,i)=>{
+    b.classList.toggle('active',['backtest','optimizer','simulator'][i]===tab);
+  });
+  document.getElementById('sidebar').style.display=tab==='simulator'?'none':'flex';
+  renderSidebar(); renderMain();
+}
+
+// ─── Sidebar ──────────────────────────────────────────────────────────────────
+function renderSidebar(){
+  const sb=document.getElementById('sidebar'); sb.innerHTML='';
+  if(state.tab==='simulator') return;
+
+  // Ticker picker
+  const tg=div({className:'ticker-grid'});
+  ['ALL',...TICKERS].forEach(t=>{
+    tg.appendChild(btn(t,{className:`ticker-btn${state.ticker===t?' active':''}`,onclick:()=>{state.ticker=t;renderSidebar();}}));
+  });
+  sb.appendChild(div({style:{marginBottom:'4px'}},[div({className:'section-label'},['UNDERLYING']),tg]));
+
+  if(state.tab==='backtest'){
+    // Strategy
+    const sg=div({style:{display:'flex',flexDirection:'column',gap:'5px'}});
+    Object.entries(STRATEGIES).forEach(([k,v])=>{
+      sg.appendChild(btn(v,{className:`strat-btn${state.params.strategy===k?' active':''}`,onclick:()=>{state.params.strategy=k;renderSidebar();}}));
+    });
+    sb.appendChild(div({},[div({className:'section-label'},['STRATEGY']),sg]));
+
+    // Params
+    const paramDefs=[
+      {key:'ivRankEntry',label:'IV RANK ENTRY',min:50,max:95},
+      {key:'ivRankExit',label:'IV RANK EXIT',min:5,max:50},
+      {key:'daysToExpiry',label:'DAYS TO EXPIRY',min:7,max:60,unit:'d'},
+      {key:'profitTargetPct',label:'PROFIT TARGET',min:25,max:100,unit:'%'},
+      {key:'stopLossPct',label:'STOP LOSS',min:50,max:400,unit:'%'},
+    ];
+    const pg=div({});
+    pg.appendChild(div({className:'section-label'},['PARAMETERS']));
+    paramDefs.forEach(({key,label,min,max,unit})=>{
+      const valSpan=el('span',{className:'param-val'},[`${state.params[key]}${unit||''}`]);
+      const slider=el('input',{type:'range',min,max,value:state.params[key],oninput:(e)=>{state.params[key]=+e.target.value;valSpan.textContent=`${state.params[key]}${unit||''}`;}},[]);
+      pg.appendChild(div({className:'param-row'},[
+        div({className:'param-header'},[el('span',{className:'param-label'},[label]),valSpan]),
+        slider
+      ]));
+    });
+    sb.appendChild(pg);
+    sb.appendChild(btn(state.btRunning?'RUNNING...':'▶ RUN BACKTEST',{className:'run-btn',disabled:state.btRunning,onclick:doBacktest}));
+
+  } else if(state.tab==='optimizer'){
+    const infoBox=div({style:{background:'#111118',border:'1px solid #1e1e2e',borderRadius:'4px',padding:'16px',fontSize:'11px',color:'#666',lineHeight:'1.7'}},
+      [`Sweeps `,el('span',{style:{color:'#ff6b35'}},['3 strategies']),` × `,el('span',{style:{color:'#ff6b35'}},['8 param combos']),` across selected tickers.\n\nRanks by:\n`,el('span',{style:{color:'#888'}},['40% Return + 30% Win Rate\n30% Sharpe − Drawdown'])]);
+    sb.appendChild(infoBox);
+    sb.appendChild(btn(state.optRunning?'SCANNING...':'⚡ FIND BEST',{className:'opt-btn',disabled:state.optRunning,onclick:doOptimize}));
+  }
+}
+
+// ─── Main render ──────────────────────────────────────────────────────────────
+function renderMain(){
+  const m=document.getElementById('main'); m.innerHTML='';
+  if(state.tab==='backtest') renderBacktest(m);
+  else if(state.tab==='optimizer') renderOptimizer(m);
+  else if(state.tab==='simulator') renderSimulator(m);
+}
+
+// ─── Backtest ─────────────────────────────────────────────────────────────────
+function doBacktest(){
+  state.btRunning=true; state.btResults=null; renderSidebar(); renderMain();
+  setTimeout(()=>{
+    const tickers=state.ticker==='ALL'?TICKERS:[state.ticker];
+    const allR={};  let allTrades=[];
+    tickers.forEach(t=>{
+      const mdata=generateMarketData(t,365);
+      const r=runBacktest(mdata,state.params);
+      allR[t]={...r,mdata};
+      allTrades=allTrades.concat(r.trades.map(tr=>({...tr,ticker:t})));
+    });
+    let curve=tickers.length>1?(()=>{
+      const curves=tickers.map(t=>allR[t].curve);
+      const len=Math.min(...curves.map(c=>c.length));
+      return Array.from({length:len},(_,i)=>({date:curves[0][i].date,equity:+(curves.reduce((s,c)=>s+c[i].equity,0)/tickers.length).toFixed(2)}));
+    })():allR[tickers[0]].curve;
+    allTrades.sort((a,b)=>new Date(a.entryDate)-new Date(b.entryDate));
+    const wins=allTrades.filter(t=>t.result==='win'),losses=allTrades.filter(t=>t.result==='loss');
+    const totalPnl=allTrades.reduce((s,t)=>s+t.pnl,0);
+    let peak=0,maxDD=0;
+    curve.forEach(({equity:eq})=>{if(eq>peak)peak=eq;const dd=(peak-eq)/peak;if(dd>maxDD)maxDD=dd;});
+    state.btResults={trades:allTrades,curve,totalPnl,maxDD,
+      winRate:allTrades.length?(wins.length/allTrades.length)*100:0,
+      avgWin:wins.length?wins.reduce((s,t)=>s+t.pnlPct,0)/wins.length:0,
+      avgLoss:losses.length?losses.reduce((s,t)=>s+t.pnlPct,0)/losses.length:0,
+      sharpe:totalPnl>0?(totalPnl/10000/.12)*Math.sqrt(252):0,
+      perTicker:allR,mdata:allR[tickers[0]].mdata};
+    state.btRunning=false; renderSidebar(); renderMain();
+  },400);
+}
+
+function renderBacktest(m){
+  if(!state.btResults&&!state.btRunning){
+    m.appendChild(div({className:'centered'},[div({className:'big-label',style:{fontSize:'48px'}},['READY']),div({className:'small-hint'},['Configure parameters and run backtest'])]));
+    return;
+  }
+  if(state.btRunning){
+    m.appendChild(div({className:'centered'},[div({className:'big-label pulse',style:{fontSize:'36px',color:'#ff6b35'}},['SIMULATING...'])]));
+    return;
+  }
+  const r=state.btResults;
+  const finalEq=r.curve[r.curve.length-1]?.equity||10000;
+
+  // Stats
+  const sg=div({className:'stats-grid'});
+  [{label:'TOTAL RETURN',value:pct((finalEq-10000)/100,1),color:col(r.totalPnl)},
+   {label:'WIN RATE',value:`${r.winRate.toFixed(1)}%`,color:col(r.winRate-50)},
+   {label:'MAX DRAWDOWN',value:`${(r.maxDD*100).toFixed(1)}%`,color:'#f87171'},
+   {label:'TOTAL TRADES',value:r.trades.length,color:'#e8e6e0'},
+   {label:'AVG WIN',value:`${r.avgWin.toFixed(1)}%`,color:'#4ade80'},
+   {label:'AVG LOSS',value:`${r.avgLoss.toFixed(1)}%`,color:'#f87171'},
+   {label:'SHARPE',value:r.sharpe.toFixed(2),color:col(r.sharpe-1)},
+   {label:'P&L',value:`$${r.totalPnl.toFixed(0)}`,color:col(r.totalPnl)},
+  ].forEach(({label,value,color})=>{
+    sg.appendChild(div({className:'stat-card'},[div({className:'stat-label'},[label]),div({className:'stat-val',style:{color}},[String(value)])]));
+  });
+  m.appendChild(sg);
+
+  // Tab bar
+  const tb=div({className:'tab-bar'});
+  ['equity','iv','trades','dist'].forEach((id,i)=>{
+    tb.appendChild(btn(['EQUITY CURVE','IV CHART','TRADE LOG','P&L DIST'][i],{className:`tab-btn${state.btTab===id?' active':''}`,onclick:()=>{state.btTab=id;renderBtCharts(chartsDiv,r);updateBtTabBar(tb);}}));
+  });
+  m.appendChild(tb);
+
+  const chartsDiv=div({className:'fade-in'});
+  m.appendChild(chartsDiv);
+  renderBtCharts(chartsDiv,r);
+}
+
+function updateBtTabBar(tb){
+  tb.querySelectorAll('.tab-btn').forEach((b,i)=>{
+    b.className=`tab-btn${['equity','iv','trades','dist'][i]===state.btTab?' active':''}`;
+  });
+}
+
+function renderBtCharts(container, r){
+  container.innerHTML='';
+  if(state.btTab==='equity'){
+    const wrap=div({className:'chart-wrap'});
+    wrap.appendChild(el('canvas',{id:'bt-equity-chart'}));
+    container.appendChild(wrap);
+    requestAnimationFrame(()=>{
+      const labels=r.curve.filter((_,i)=>i%3===0).map(d=>d.date.slice(5));
+      const data=r.curve.filter((_,i)=>i%3===0).map(d=>d.equity);
+      drawLineChart('bt-equity-chart',labels,[{label:'Equity',data,color:'#ff6b35',fill:true}],10000);
+    });
+  } else if(state.btTab==='iv'){
+    const wrap=div({className:'chart-wrap'});
+    wrap.appendChild(el('canvas',{id:'bt-iv-chart'}));
+    container.appendChild(wrap);
+    requestAnimationFrame(()=>{
+      const mdata=(r.mdata||[]).slice(-120);
+      const labels=mdata.map(d=>d.date.slice(5));
+      drawLineChart('bt-iv-chart',labels,[
+        {label:'IV %',data:mdata.map(d=>d.iv),color:'#7c6fff'},
+        {label:'IV Rank',data:mdata.map(d=>d.ivRank),color:'#ff6b35'},
+      ]);
+    });
+  } else if(state.btTab==='trades'){
+    const tbl=el('table',{className:'trade-table'});
+    tbl.appendChild(el('thead',{},[el('tr',{},['TICKER','ENTRY','IVR IN','IVR OUT','DAYS','P&L %','P&L $','RESULT'].map(h=>el('th',{},[h])))]));
+    const tbody=el('tbody');
+    r.trades.slice().reverse().forEach(t=>{
+      const cls=t.result;
+      tbody.appendChild(el('tr',{},[
+        el('td',{style:{color:'#e8e6e0',fontWeight:600}},[t.ticker||state.ticker]),
+        el('td',{},[t.entryDate?.slice(5)||'']),
+        el('td',{},[t.entryIVR?.toFixed(0)||'']),
+        el('td',{},[t.exitIVR?.toFixed(0)||'']),
+        el('td',{},[String(t.daysHeld)]),
+        el('td',{className:cls},[`${t.pnlPct>0?'+':''}${t.pnlPct?.toFixed(1)}%`]),
+        el('td',{className:cls},[`${t.pnl>0?'+':''}$${t.pnl?.toFixed(0)}`]),
+        el('td',{className:cls},[t.result?.toUpperCase()]),
+      ]));
+    });
+    tbl.appendChild(tbody);
+    const wrap=div({style:{maxHeight:'280px',overflowY:'auto'}});
+    wrap.appendChild(tbl);
+    container.appendChild(wrap);
+  } else if(state.btTab==='dist'){
+    const bins=Array.from({length:20},(_,i)=>({range:`${-200+i*20}%`,wins:0,losses:0}));
+    r.trades.forEach(t=>{
+      const idx=Math.min(19,Math.max(0,Math.floor((t.pnlPct+200)/20)));
+      if(t.result==='win') bins[idx].wins++; else bins[idx].losses++;
+    });
+    const wrap=div({className:'chart-wrap'});
+    wrap.appendChild(el('canvas',{id:'bt-dist-chart'}));
+    container.appendChild(wrap);
+    requestAnimationFrame(()=>{
+      drawBarChart('bt-dist-chart',bins.map(b=>b.range),[
+        {label:'Wins',data:bins.map(b=>b.wins),color:'#4ade80'},
+        {label:'Losses',data:bins.map(b=>b.losses),color:'#f87171'},
+      ]);
+    });
+  }
+}
+
+// ─── Optimizer ────────────────────────────────────────────────────────────────
+function doOptimize(){
+  state.optRunning=true; state.optResults=null; renderSidebar(); renderMain();
+  setTimeout(()=>{
+    const tickers=state.ticker==='ALL'?TICKERS:[state.ticker];
+    state.optResults=runOptimizer(tickers);
+    state.optRunning=false; renderSidebar(); renderMain();
+  },600);
+}
+
+function renderOptimizer(m){
+  if(!state.optResults&&!state.optRunning){
+    m.appendChild(div({className:'centered'},[div({className:'big-label',style:{fontSize:'42px'}},['OPTIMIZER']),div({className:'small-hint'},['Click ⚡ FIND BEST to scan all strategies\nand surface the top performers'])]));
+    return;
+  }
+  if(state.optRunning){
+    m.appendChild(div({className:'centered'},[div({className:'big-label pulse',style:{fontSize:'32px',color:'#ff6b35'}},['SCANNING...'])]));
+    return;
+  }
+  const res=state.optResults;
+  const hdr=div({style:{marginBottom:'18px',display:'flex',justifyContent:'space-between',alignItems:'center'}});
+  hdr.appendChild(div({},[div({style:{fontFamily:'Bebas Neue',fontSize:'22px',letterSpacing:'3px'}},['STRATEGY RANKINGS']),div({style:{fontSize:'10px',color:'#555',marginTop:'2px'}},[`${res.length} combinations tested — sorted by composite score`])]));
+  const optTabs=div({style:{display:'flex'}});
+  [['top','TOP 20'],['by_strategy','BY STRATEGY'],['by_ticker','BY TICKER']].forEach(([id,label])=>{
+    optTabs.appendChild(btn(label,{className:`tab-btn${state.optTab===id?' active':''}`,onclick:()=>{state.optTab=id;renderOptContent(contentDiv,res);updateOptTabs(optTabs);}}));
+  });
+  hdr.appendChild(optTabs);
+  m.appendChild(hdr);
+  const contentDiv=div({className:'fade-in'});
+  m.appendChild(contentDiv);
+  renderOptContent(contentDiv,res);
+}
+
+function updateOptTabs(tb){
+  tb.querySelectorAll('.tab-btn').forEach((b,i)=>{
+    b.className=`tab-btn${['top','by_strategy','by_ticker'][i]===state.optTab?' active':''}`;
+  });
+}
+
+function renderOptContent(container, res){
+  container.innerHTML='';
+  if(state.optTab==='top'){
+    const tbl=el('table',{className:'rank-table'});
+    tbl.appendChild(el('thead',{},[el('tr',{},['#','TICKER','STRATEGY','RETURN','WIN RATE','SHARPE','MAX DD','TRADES','SCORE',''].map(h=>el('th',{},[h])))]));
+    const tbody=el('tbody');
+    res.slice(0,20).forEach((row,i)=>{
+      const tr=el('tr',{className:i<3?'top-row':''});
+      [
+        el('td',{style:{fontFamily:'Bebas Neue',fontSize:'16px',color:i===0?'#ffd700':i===1?'#c0c0c0':i===2?'#cd7f32':'#555'}},[i<3?MEDAL[i]:String(i+1)]),
+        el('td',{style:{color:'#e8e6e0',fontWeight:600}},[row.ticker]),
+        el('td',{style:{fontSize:'10px'}},[row.strategyLabel]),
+        el('td',{style:{color:col(row.totalReturn),fontWeight:600}},[pct(row.totalReturn*100,1)]),
+        el('td',{style:{color:col(row.winRate-50)}},[`${row.winRate.toFixed(0)}%`]),
+        el('td',{style:{color:col(row.sharpe-1)}},[row.sharpe.toFixed(2)]),
+        el('td',{style:{color:'#f87171'}},[`${(row.maxDD*100).toFixed(1)}%`]),
+        el('td',{},[String(row.tradeCount)]),
+        el('td',{style:{color:'#ff6b35',fontWeight:600}},[(row.score*100).toFixed(0)]),
+        el('td',{},[
+          btn('APPLY',{className:'apply-btn',onclick:()=>applyStrategy(row)}),
+          ' ',
+          btn('SIM →',{className:'sim-btn',onclick:()=>sendToSim(row)}),
+        ]),
+      ].forEach(td=>tr.appendChild(td));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    container.appendChild(tbl);
+
+  } else if(state.optTab==='by_strategy'){
+    Object.entries(STRATEGIES).forEach(([sk,sl])=>{
+      const rows=res.filter(r=>r.strategy===sk).slice(0,5);
+      const sec=div({style:{marginBottom:'24px'}});
+      sec.appendChild(div({style:{fontSize:'12px',color:'#ff6b35',letterSpacing:'2px',marginBottom:'10px'}},[sl,' ',el('span',{style:{fontSize:'10px',color:'#444'}},['— TOP 5'])]));
+      const tbl=el('table',{className:'rank-table'});
+      tbl.appendChild(el('thead',{},[el('tr',{},['#','TICKER','ENTRY IVR','EXIT IVR','DTE','RETURN','WIN RATE','SHARPE','SCORE',''].map(h=>el('th',{},[h])))]));
+      const tbody=el('tbody');
+      rows.forEach((row,i)=>{
+        const tr=el('tr',{className:i===0?'top-row':''});
+        [
+          el('td',{style:{fontFamily:'Bebas Neue',fontSize:'14px',color:i===0?'#ffd700':'#555'}},[i<3?MEDAL[i]:String(i+1)]),
+          el('td',{style:{color:'#e8e6e0'}},[row.ticker]),
+          el('td',{},[String(row.ivRankEntry)]),
+          el('td',{},[String(row.ivRankExit)]),
+          el('td',{},[`${row.daysToExpiry}d`]),
+          el('td',{style:{color:col(row.totalReturn)}},[pct(row.totalReturn*100,1)]),
+          el('td',{style:{color:col(row.winRate-50)}},[`${row.winRate.toFixed(0)}%`]),
+          el('td',{style:{color:col(row.sharpe-1)}},[row.sharpe.toFixed(2)]),
+          el('td',{style:{color:'#ff6b35'}},[(row.score*100).toFixed(0)]),
+          el('td',{},[btn('APPLY',{className:'apply-btn',onclick:()=>applyStrategy(row)}),' ',btn('SIM →',{className:'sim-btn',onclick:()=>sendToSim(row)})]),
+        ].forEach(td=>tr.appendChild(td));
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody); sec.appendChild(tbl); container.appendChild(sec);
+    });
+
+  } else if(state.optTab==='by_ticker'){
+    container.appendChild(div({style:{fontSize:'10px',color:'#555',letterSpacing:'1px',marginBottom:'14px'}},['Best configuration per ticker — click SIM to paper trade']));
+    const grid=div({className:'ticker-cards'});
+    const byT=TICKERS.filter(t=>res.some(r=>r.ticker===t)).map(t=>({ticker:t,best:res.find(r=>r.ticker===t)})).sort((a,b)=>b.best.score-a.best.score);
+    byT.forEach(({ticker,best},i)=>{
+      const card=div({className:`ticker-card${i<4?' best':''}`});
+      card.appendChild(div({style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}},[
+        div({style:{fontFamily:'Bebas Neue',fontSize:'22px',letterSpacing:'3px',color:'#e8e6e0'}},[ticker]),
+        el('span',{style:{fontSize:'9px',color:i<3?'#ffd700':'#555'}},[i<3?MEDAL[i]:`#${i+1}`]),
+      ]));
+      card.appendChild(div({style:{fontSize:'10px',color:'#555',marginBottom:'8px'}},[best.strategyLabel]));
+      [['RETURN',pct(best.totalReturn*100,1),col(best.totalReturn)],['WIN RATE',`${best.winRate.toFixed(0)}%`,col(best.winRate-50)],['SHARPE',best.sharpe.toFixed(2),col(best.sharpe-1)],['MAX DD',`${(best.maxDD*100).toFixed(1)}%`,'#f87171']].forEach(([k,v,c])=>{
+        card.appendChild(div({style:{display:'flex',justifyContent:'space-between',fontSize:'10px',padding:'2px 0'}},[el('span',{style:{color:'#444'}},[k]),el('span',{style:{color:c,fontWeight:600}},[v])]));
+      });
+      const bar=div({className:'score-bar'}); const fill=div({className:'score-fill',style:{width:`${Math.min(100,best.score*120)}%`}}); bar.appendChild(fill); card.appendChild(bar);
+      card.appendChild(div({style:{fontSize:'9px',color:'#ff6b35',marginTop:'8px'}},[`IVR ${best.ivRankEntry}→${best.ivRankExit} · ${best.daysToExpiry}DTE`]));
+      const btns=div({style:{display:'flex',gap:'6px',marginTop:'10px'}});
+      btns.appendChild(btn('APPLY',{className:'apply-btn',style:{flex:'1',textAlign:'center'},onclick:()=>applyStrategy(best)}));
+      btns.appendChild(btn('SIM →',{className:'sim-btn',style:{flex:'1',textAlign:'center'},onclick:()=>sendToSim(best)}));
+      card.appendChild(btns); grid.appendChild(card);
+    });
+    container.appendChild(grid);
+  }
+}
+
+function applyStrategy(row){
+  state.params={ivRankEntry:row.ivRankEntry,ivRankExit:row.ivRankExit,daysToExpiry:row.daysToExpiry,strategy:row.strategy,stopLossPct:row.stopLossPct,profitTargetPct:row.profitTargetPct};
+  state.ticker=row.ticker; state.tab='backtest';
+  document.querySelectorAll('.nav-btn').forEach((b,i)=>b.classList.toggle('active',i===0));
+  document.getElementById('sidebar').style.display='flex';
+  renderSidebar(); renderMain(); doBacktest();
+}
+
+function sendToSim(row){
+  state.simStrategy=row.strategy;
+  state.simParams={ivRankEntry:row.ivRankEntry,ivRankExit:row.ivRankExit,daysToExpiry:row.daysToExpiry,profitTarget:row.profitTargetPct,stopLoss:row.stopLossPct};
+  switchTab('simulator');
+}
+
+// ─── Simulator ────────────────────────────────────────────────────────────────
+function renderSimulator(m){
+  if(!state.connected){ renderConnectScreen(m); return; }
+  renderSimMain(m);
+}
+
+function renderConnectScreen(m){
+  const wrap=div({className:'connect-wrap'});
+  wrap.appendChild(div({style:{textAlign:'center'}},[
+    div({style:{fontFamily:'Bebas Neue',fontSize:'36px',letterSpacing:'6px',color:'#ff6b35'}},['LIVE SIMULATOR']),
+    div({style:{fontSize:'11px',color:'#444',letterSpacing:'2px',marginTop:'4px'}},['POLYGON.IO PAPER TRADING']),
+  ]));
+
+  const box=div({className:'connect-box'});
+  box.appendChild(div({className:'section-label',style:{marginBottom:'14px'}},['POLYGON.IO API KEY']));
+
+  const inp=el('input',{type:'password',className:'connect-input',placeholder:'Paste your API key here...'});
+  const errDiv=div({style:{fontSize:'11px',color:'#f87171',marginBottom:'10px',display:'none'}},['']);
+  const connectBtnEl=btn('CONNECT →',{className:'connect-btn',onclick:async()=>{
+    const key=inp.value.trim();
+    if(!key){errDiv.textContent='Enter an API key';errDiv.style.display='block';return;}
+    connectBtnEl.disabled=true; connectBtnEl.textContent='CONNECTING...'; errDiv.style.display='none';
+    try{
+      const data=await(async()=>{
+        const url=`https://api.polygon.io/v2/aggs/ticker/AAPL/prev?adjusted=true&apiKey=${key}`;
+        const res=await fetch(url); if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d=await res.json();
+        if(d.status==='NOT_AUTHORIZED'||d.status==='ERROR') throw new Error(d.message||'Invalid API key');
+        return d;
+      })();
+      if(data.resultsCount>0||data.status==='OK'){
+        state.apiKey=key; state.connected=true;
+        state.pnlHistory=[{t:new Date().toLocaleTimeString(),equity:25000}];
+        addAlert('success','Connected to Polygon.io — fetching live data...','SYS');
+        renderMain(); fetchAllQuotes();
+        state.refreshTimer=setInterval(fetchAllQuotes,30000);
+      } else { throw new Error('No data returned — check key'); }
+    } catch(e){
+      errDiv.textContent=`Connection failed: ${e.message}`; errDiv.style.display='block';
+      connectBtnEl.disabled=false; connectBtnEl.textContent='CONNECT →';
+    }
+  }});
+
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter') connectBtnEl.click(); });
+  box.appendChild(inp); box.appendChild(errDiv); box.appendChild(connectBtnEl);
+
+  const info=div({className:'info-box'});
+  info.appendChild(div({style:{fontSize:'10px',color:'#555',letterSpacing:'1px',marginBottom:'10px'}},['FREE TIER — WHAT YOU GET']));
+  ['Daily OHLCV bars (252 days history)','IV Rank estimated from realized volatility','Paper trade with live P&L tracking','Auto-trade signals on IV spikes','Alerts for entries, exits & stops'].forEach(f=>{
+    info.appendChild(div({style:{fontSize:'11px',color:'#666',padding:'3px 0',display:'flex',gap:'8px'}},[el('span',{style:{color:'#4ade80'}},['✓']),f]));
+  });
+  info.appendChild(div({style:{marginTop:'10px',padding:'8px',background:'#111118',borderRadius:'3px',fontSize:'10px',color:'#555',lineHeight:'1.6'}},['Get a free key at ',el('span',{style:{color:'#7c6fff'}},['polygon.io']),'\n→ Sign up → Dashboard → API Keys']));
+  box.appendChild(info); wrap.appendChild(box); m.appendChild(wrap);
+}
+
+async function fetchAllQuotes(){
+  for(const ticker of TICKERS){
+    try{
+      const [prev,aggs]=await Promise.all([fetchPrevClose(ticker),fetchAggs(ticker,252)]);
+      const bar=prev.results?.[0];
+      if(!bar) continue;
+      const price=bar.c||0, open=bar.o||price;
+      const changePct=open?((price-open)/open*100):0;
+      const aggsArr=aggs.results||[];
+      const closes=aggsArr.map(a=>a.c);
+      const returns=closes.slice(1).map((c,i)=>Math.log(c/closes[i]));
+      let rv20=20;
+      if(returns.length>=20){
+        const sl=returns.slice(-20),m=sl.reduce((a,b)=>a+b,0)/20;
+        rv20=Math.sqrt(sl.reduce((a,b)=>a+(b-m)**2,0)/20*252)*100;
+      }
+      const iv=rv20*1.15;
+      const ivRank=calcIVRank(aggsArr,iv);
+      state.liveQuotes[ticker]={price:+price.toFixed(2),changePct:+changePct.toFixed(2),iv:+iv.toFixed(1),ivRank:+ivRank.toFixed(1)};
+      checkAutoTrade(ticker);
+    }catch(e){ state.liveQuotes[ticker]={error:e.message}; }
+  }
+  state.lastRefresh=new Date().toLocaleTimeString();
+  updateOpenPnl();
+  updatePnlHistory();
+  if(state.tab==='simulator'&&state.connected) renderMain();
+}
+
+function checkAutoTrade(ticker){
+  if(!state.autoTrade) return;
+  const q=state.liveQuotes[ticker]; if(!q||q.error) return;
+  const hasPos=state.positions.some(p=>p.ticker===ticker);
+  if(!hasPos&&q.ivRank>=state.simParams.ivRankEntry){
+    addAlert('entry',`IV Rank ${q.ivRank.toFixed(0)} ≥ ${state.simParams.ivRankEntry} — AUTO ENTER ${STRATEGIES[state.simStrategy]}`,ticker);
+    openPosition(ticker,q.price,q.iv,q.ivRank);
+  }
+}
+
+function updateOpenPnl(){
+  state.positions=state.positions.map(pos=>{
+    const q=state.liveQuotes[pos.ticker]; if(!q||q.error) return pos;
+    const ivChg=(pos.entryIV-q.iv)/pos.entryIV;
+    const mult={short_straddle:.6,iron_condor:.4,short_strangle:.5}[pos.strategy]||.5;
+    const pnlPct=ivChg*mult; const pnl=pos.notional*pnlPct;
+    const daysHeld=Math.floor((Date.now()-pos.entryTs)/86400000);
+    if(state.autoTrade&&(q.ivRank<state.simParams.ivRankExit||pnlPct>=state.simParams.profitTarget/100||pnlPct<=-state.simParams.stopLoss/100||daysHeld>=state.simParams.daysToExpiry)){
+      addAlert(pnl>=0?'exit_win':'exit_loss',`AUTO EXIT ${pos.ticker} | P&L: ${money(pnl)} (${pct(pnlPct*100,1)})`,pos.ticker);
+      closePositionById(pos.id,pnl,pnlPct*100,q.iv,q.ivRank);
+      return null;
+    }
+    return{...pos,currentIV:q.iv,currentIVR:q.ivRank,currentPrice:q.price,pnl:+pnl.toFixed(2),pnlPct:+(pnlPct*100).toFixed(2),daysHeld};
+  }).filter(Boolean);
+}
+
+function updatePnlHistory(){
+  const openPnl=state.positions.reduce((s,p)=>s+(p.pnl||0),0);
+  const closedPnl=state.closedTrades.reduce((s,t)=>s+t.pnl,0);
+  state.pnlHistory=[...state.pnlHistory,{t:new Date().toLocaleTimeString(),equity:+(25000+openPnl+closedPnl).toFixed(2)}].slice(-60);
+}
+
+function openPosition(ticker,price,iv,ivRank){
+  const notional=state.paperEquity*.05;
+  state.positions.push({id:Date.now(),ticker,strategy:state.simStrategy,entryPrice:price,entryIV:iv,entryIVR:ivRank,entryTs:Date.now(),entryTime:new Date().toLocaleTimeString(),notional,currentIV:iv,currentIVR:ivRank,currentPrice:price,pnl:0,pnlPct:0,daysHeld:0,daysToExpiry:state.simParams.daysToExpiry});
+  addAlert('entry',`OPENED ${STRATEGIES[state.simStrategy]} on ${ticker} @ $${price} | IV: ${iv.toFixed(1)}% | IVR: ${ivRank.toFixed(0)} | Size: $${notional.toFixed(0)}`,ticker);
+}
+
+function closePositionById(id,pnl,pnlPct,exitIV,exitIVR){
+  const pos=state.positions.find(p=>p.id===id); if(!pos) return;
+  state.positions=state.positions.filter(p=>p.id!==id);
+  state.closedTrades.unshift({...pos,exitTime:new Date().toLocaleTimeString(),exitIV,exitIVR,pnl,pnlPct,result:pnl>=0?'win':'loss'});
+  state.paperEquity+=pnl;
+}
+
+function addAlert(type,msg,ticker){
+  state.alerts.unshift({id:Date.now(),type,msg,ticker,time:new Date().toLocaleTimeString()});
+  state.alerts=state.alerts.slice(0,50);
+}
+
+const ALERT_COLORS={entry:'#7c6fff',exit_win:'#4ade80',exit_loss:'#f87171',error:'#f87171',success:'#4ade80',info:'#888'};
+const ALERT_ICONS={entry:'▶',exit_win:'✓',exit_loss:'✗',error:'!',success:'✓',info:'·'};
+
+function renderSimMain(m){
+  const openPnl=state.positions.reduce((s,p)=>s+(p.pnl||0),0);
+  const closedPnl=state.closedTrades.reduce((s,t)=>s+t.pnl,0);
+  const totalEq=25000+openPnl+closedPnl;
+
+  // Equity bar
+  const eb=div({className:'equity-bar'});
+  [{label:'PAPER EQUITY',value:`$${totalEq.toFixed(2)}`,color:col(totalEq-25000)},
+   {label:'OPEN P&L',value:money(openPnl),color:col(openPnl)},
+   {label:'CLOSED P&L',value:money(closedPnl),color:col(closedPnl)},
+   {label:'OPEN POSITIONS',value:state.positions.length,color:'#e8e6e0'},
+   {label:'CLOSED TRADES',value:state.closedTrades.length,color:'#888'},
+  ].forEach(({label,value,color})=>{
+    eb.appendChild(div({className:'stat-card',style:{padding:'12px 14px'}},[div({className:'stat-label'},[label]),div({className:'stat-val',style:{color,fontSize:'18px'}},[String(value)])]));
+  });
+  m.appendChild(eb);
+
+  const grid=div({className:'sim-wrap'});
+  const left=div({style:{display:'flex',flexDirection:'column',gap:'14px'}});
+  const right=div({style:{display:'flex',flexDirection:'column',gap:'12px'}});
+
+  // Quotes strip
+  const qs=div({className:'quotes-strip'});
+  const qHdr=div({style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'10px'}});
+  qHdr.appendChild(div({className:'section-label',style:{margin:0}},['LIVE QUOTES — POLYGON.IO']));
+  const qRight=div({style:{display:'flex',gap:'8px',alignItems:'center'}});
+  if(state.lastRefresh) qRight.appendChild(div({style:{fontSize:'10px',color:'#333'}},[`Updated ${state.lastRefresh}`]));
+  qRight.appendChild(btn('↻ REFRESH',{style:{background:'none',border:'1px solid #2a2a3f',color:'#555',padding:'3px 10px',fontSize:'10px',borderRadius:'2px'},onclick:fetchAllQuotes}));
+  qHdr.appendChild(qRight); qs.appendChild(qHdr);
+  const qg=div({className:'quote-grid'});
+  TICKERS.forEach(t=>{
+    const q=state.liveQuotes[t];
+    const hasPos=state.positions.some(p=>p.ticker===t);
+    const card=div({className:`quote-card${state.simTicker===t?' selected':''}${hasPos?' has-pos':''}`,onclick:()=>{state.simTicker=t;renderMain();}});
+    card.appendChild(div({className:'quote-ticker'},[t,hasPos?el('span',{style:{color:'#7c6fff',marginLeft:'3px'}},['●']):'']));
+    if(q&&!q.error){
+      card.appendChild(div({className:'quote-price'},[`$${q.price}`]));
+      card.appendChild(div({className:'quote-change',style:{color:col(q.changePct)}},[pct(q.changePct,2)]));
+      card.appendChild(div({className:'quote-iv'},[`IV ${q.iv?.toFixed(0)}%`]));
+      card.appendChild(div({className:'quote-ivr',style:{color:q.ivRank>=state.simParams.ivRankEntry?'#ff6b35':'#555'}},[`IVR ${q.ivRank?.toFixed(0)}`]));
+      if(q.ivRank>=state.simParams.ivRankEntry) card.appendChild(div({className:'signal-badge'},['▸ SIGNAL']));
+    } else if(q?.error){
+      card.appendChild(div({style:{fontSize:'10px',color:'#f87171'}},['Error']));
+    } else {
+      card.appendChild(div({style:{fontSize:'10px',color:'#333'}},['Loading...']));
+    }
+    qg.appendChild(card);
+  });
+  qs.appendChild(qg); left.appendChild(qs);
+
+  // Sim panel
+  const sp=div({className:'sim-panel'});
+  const spHdr=div({style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'12px'}});
+  const stabs=div({style:{display:'flex'}});
+  [['positions','POSITIONS'],['closed','CLOSED'],['equity','EQUITY']].forEach(([id,label])=>{
+    stabs.appendChild(btn(label,{className:`tab-btn${state.simTab===id?' active':''}`,onclick:()=>{state.simTab=id;renderMain();}}));
+  });
+  spHdr.appendChild(stabs);
+  const controls=div({style:{display:'flex',gap:'8px',alignItems:'center'}});
+  // Auto toggle
+  const toggle=div({className:'toggle',style:{background:state.autoTrade?'#ff6b35':'#222'},onclick:()=>{state.autoTrade=!state.autoTrade;renderMain();}});
+  toggle.appendChild(div({className:'toggle-knob',style:{left:state.autoTrade?'18px':'2px'}}));
+  controls.appendChild(el('span',{style:{fontSize:'10px',color:'#555',letterSpacing:'1px'}},['AUTO']));
+  controls.appendChild(toggle);
+  // Strategy select
+  const sel=el('select',{style:{background:'#111118',border:'1px solid #2a2a3f',color:'#888',padding:'5px 8px',fontSize:'10px',borderRadius:'2px'},onchange:(e)=>{state.simStrategy=e.target.value;}});
+  Object.entries(STRATEGIES).forEach(([k,v])=>{ const o=el('option',{value:k},[v]); if(k===state.simStrategy) o.selected=true; sel.appendChild(o); });
+  controls.appendChild(sel);
+  controls.appendChild(btn(`+ OPEN ${state.simTicker}`,{style:{background:'#7c6fff20',border:'1px solid #7c6fff60',color:'#7c6fff',padding:'5px 12px',fontSize:'10px',borderRadius:'2px'},onclick:()=>{
+    const q=state.liveQuotes[state.simTicker];
+    if(!q||q.error){addAlert('error',`No live data for ${state.simTicker}`,state.simTicker);renderMain();return;}
+    openPosition(state.simTicker,q.price,q.iv,q.ivRank);renderMain();
+  }}));
+  spHdr.appendChild(controls); sp.appendChild(spHdr);
+
+  if(state.simTab==='positions'){
+    if(state.positions.length===0){
+      sp.appendChild(div({style:{textAlign:'center',padding:'28px',color:'#333',fontSize:'11px'}},['No open positions — click + OPEN or enable AUTO']));
+    } else {
+      const tbl=el('table',{className:'trade-table'});
+      tbl.appendChild(el('thead',{},[el('tr',{},['TICKER','STRATEGY','ENTRY IV','CUR IV','IVR','DAYS','P&L','P&L %',''].map(h=>el('th',{},[h])))]));
+      const tbody=el('tbody');
+      state.positions.forEach(pos=>{
+        tbody.appendChild(el('tr',{},[
+          el('td',{style:{color:'#e8e6e0',fontWeight:600}},[pos.ticker]),
+          el('td',{style:{fontSize:'10px'}},[STRATEGIES[pos.strategy]]),
+          el('td',{},[`${pos.entryIV?.toFixed(1)}%`]),
+          el('td',{},[`${pos.currentIV?.toFixed(1)}%`]),
+          el('td',{style:{color:pos.currentIVR<state.simParams.ivRankExit?'#4ade80':'#888'}},[pos.currentIVR?.toFixed(0)]),
+          el('td',{},[`${pos.daysHeld}d`]),
+          el('td',{className:pos.pnl>=0?'win':'loss'},[money(pos.pnl)]),
+          el('td',{className:pos.pnlPct>=0?'win':'loss'},[pct(pos.pnlPct,1)]),
+          el('td',{},[btn('CLOSE',{style:{background:'#f8717120',border:'1px solid #f8717160',color:'#f87171',padding:'3px 8px',fontSize:'9px',borderRadius:'2px'},onclick:()=>{
+            const q=state.liveQuotes[pos.ticker];
+            const exitIV=q?.iv||pos.currentIV, exitIVR=q?.ivRank||pos.currentIVR;
+            const ivChg=(pos.entryIV-exitIV)/pos.entryIV;
+            const mult={short_straddle:.6,iron_condor:.4,short_strangle:.5}[pos.strategy]||.5;
+            const pnlPct=ivChg*mult*100, pnl=pos.notional*(pnlPct/100);
+            closePositionById(pos.id,pnl,pnlPct,exitIV,exitIVR);
+            addAlert(pnl>=0?'exit_win':'exit_loss',`CLOSED ${pos.ticker} | P&L: ${money(pnl)} (${pct(pnlPct,1)})`,pos.ticker);
+            renderMain();
+          }})]),
+        ]));
+      });
+      tbl.appendChild(tbody); sp.appendChild(tbl);
+    }
+  } else if(state.simTab==='closed'){
+    if(state.closedTrades.length===0){
+      sp.appendChild(div({style:{textAlign:'center',padding:'28px',color:'#333',fontSize:'11px'}},['No closed trades yet']));
+    } else {
+      const tbl=el('table',{className:'trade-table'});
+      tbl.appendChild(el('thead',{},[el('tr',{},['TICKER','STRATEGY','ENTRY IV','EXIT IV','P&L','P&L %','RESULT'].map(h=>el('th',{},[h])))]));
+      const tbody=el('tbody');
+      state.closedTrades.forEach(t=>{
+        tbody.appendChild(el('tr',{},[
+          el('td',{style:{color:'#e8e6e0'}},[t.ticker]),
+          el('td',{style:{fontSize:'10px'}},[STRATEGIES[t.strategy]]),
+          el('td',{},[`${t.entryIV?.toFixed(1)}%`]),
+          el('td',{},[`${t.exitIV?.toFixed(1)}%`]),
+          el('td',{className:t.pnl>=0?'win':'loss'},[money(t.pnl)]),
+          el('td',{className:t.pnlPct>=0?'win':'loss'},[pct(t.pnlPct,1)]),
+          el('td',{className:t.result},[t.result?.toUpperCase()]),
+        ]));
+      });
+      tbl.appendChild(tbody);
+      const wrap=div({style:{maxHeight:'200px',overflowY:'auto'}}); wrap.appendChild(tbl); sp.appendChild(wrap);
+    }
+  } else if(state.simTab==='equity'){
+    const wrap=div({className:'chart-wrap',style:{height:'180px'}});
+    wrap.appendChild(el('canvas',{id:'sim-equity-chart'}));
+    sp.appendChild(wrap);
+    requestAnimationFrame(()=>{
+      drawLineChart('sim-equity-chart',state.pnlHistory.map(p=>p.t),[{label:'Equity',data:state.pnlHistory.map(p=>p.equity),color:'#7c6fff',fill:true}],25000);
+    });
+  }
+  left.appendChild(sp);
+
+  // Right: thresholds + alerts
+  const tp=div({className:'thresholds-panel'});
+  tp.appendChild(div({className:'section-label'},['SIGNAL THRESHOLDS']));
+  [
+    {label:'ENTRY IVR',key:'ivRankEntry',min:50,max:95},
+    {label:'EXIT IVR',key:'ivRankExit',min:5,max:50},
+    {label:'DTE',key:'daysToExpiry',min:7,max:60,unit:'d'},
+    {label:'PROFIT TGT',key:'profitTarget',min:25,max:100,unit:'%'},
+    {label:'STOP LOSS',key:'stopLoss',min:50,max:400,unit:'%'},
+  ].forEach(({label,key,min,max,unit})=>{
+    const vs=el('span',{style:{fontSize:'10px',color:'#ff6b35'}},[`${state.simParams[key]}${unit||''}`]);
+    const sl=el('input',{type:'range',min,max,value:state.simParams[key],oninput:(e)=>{state.simParams[key]=+e.target.value;vs.textContent=`${state.simParams[key]}${unit||''}`;}});
+    tp.appendChild(div({className:'param-row'},[div({className:'param-header'},[el('span',{className:'param-label'},[label]),vs]),sl]));
+  });
+  right.appendChild(tp);
+
+  const ap=div({className:'alerts-panel',style:{flex:'1'}});
+  const apHdr=div({style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'10px'}});
+  apHdr.appendChild(div({className:'section-label',style:{margin:0}},['ALERTS']));
+  if(state.alerts.length) apHdr.appendChild(btn('CLEAR',{style:{background:'none',border:'none',color:'#333',fontSize:'10px'},onclick:()=>{state.alerts=[];renderMain();}}));
+  ap.appendChild(apHdr);
+  const af=div({style:{maxHeight:'340px',overflowY:'auto'}});
+  if(!state.alerts.length) af.appendChild(div({style:{fontSize:'10px',color:'#333',textAlign:'center',padding:'20px 0'}},['No alerts yet']));
+  state.alerts.forEach(a=>{
+    const item=div({className:'alert-item',style:{borderLeftColor:ALERT_COLORS[a.type]||'#555'}});
+    item.appendChild(div({style:{display:'flex',justifyContent:'space-between',marginBottom:'2px'}},[el('span',{className:'alert-ticker',style:{color:ALERT_COLORS[a.type]}},[`${ALERT_ICONS[a.type]||'·'} ${a.ticker}`]),el('span',{className:'alert-time'},[a.time])]));
+    item.appendChild(div({className:'alert-msg'},[a.msg]));
+    af.appendChild(item);
+  });
+  ap.appendChild(af); right.appendChild(ap);
+
+  grid.appendChild(left); grid.appendChild(right); m.appendChild(grid);
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+renderSidebar(); renderMain();
+</script>
+</body>
+</html>
